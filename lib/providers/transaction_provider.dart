@@ -6,9 +6,16 @@ class TransactionProvider extends ChangeNotifier {
   List<Txn> transactions = [];
 
   Future<void> loadAll() async {
-    final rows = await DatabaseHelper.getAllTransactions();
-    transactions = rows.map((r) => Txn.fromMap(r)).toList();
-    notifyListeners();
+    try {
+      final rows = await DatabaseHelper.getAllTransactions();
+      transactions = rows.map((r) => Txn.fromMap(r)).toList();
+      notifyListeners();
+    } catch (error) {
+      // Handle database errors gracefully
+      transactions = [];
+      notifyListeners();
+      rethrow; // Re-throw to let the caller handle if needed
+    }
   }
 
   Future<void> addTransaction(Txn txn) async {

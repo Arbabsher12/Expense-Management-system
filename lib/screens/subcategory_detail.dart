@@ -8,325 +8,373 @@ import 'add_transaction.dart';
 class SubcategoryDetailScreen extends StatefulWidget {
   final String categoryName;
   final String subcategoryName;
-  const SubcategoryDetailScreen({super.key, required this.categoryName, required this.subcategoryName});
+  
+  const SubcategoryDetailScreen({
+    super.key,
+    required this.categoryName,
+    required this.subcategoryName,
+  });
 
   @override
   State<SubcategoryDetailScreen> createState() => _SubcategoryDetailScreenState();
 }
 
 class _SubcategoryDetailScreenState extends State<SubcategoryDetailScreen> {
-  final TextEditingController _searchCtrl = TextEditingController();
-  DateTime? _startDate;
-  DateTime? _endDate;
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final txns = context.watch<TransactionProvider>().transactions
-        .where((t) => t.category == widget.categoryName && (t.subcategory ?? '') == widget.subcategoryName)
-        .toList();
-
-    final currencyFormat = NumberFormat.currency(symbol: 'PKR', decimalDigits: 2);
-    final dateFormat = DateFormat('EEE, dd MMM, yyyy');
-
-    // helpers
-    bool matchesSearch(Txn t) {
-      final q = _searchCtrl.text.trim().toLowerCase();
-      if (q.isEmpty) return true;
-      final fields = [t.category, t.subcategory ?? '', t.notes ?? '']
-          .map((s) => s.toLowerCase());
-      return fields.any((f) => f.contains(q));
-    }
-
-    bool matchesDate(Txn t) {
-      if (_startDate != null) {
-        final sd = DateTime(_startDate!.year, _startDate!.month, _startDate!.day);
-        if (t.date.isBefore(sd)) return false;
-      }
-      if (_endDate != null) {
-        final ed = DateTime(_endDate!.year, _endDate!.month, _endDate!.day, 23, 59, 59, 999);
-        if (t.date.isAfter(ed)) return false;
-      }
-      return true;
-    }
-
-    final filtered = txns.where((t) => matchesSearch(t) && matchesDate(t)).toList();
-
-    final double totalIncome = filtered.where((t) => t.isIncome).fold(0.0, (s, t) => s + t.amount);
-    final double totalExpense = filtered.where((t) => !t.isIncome).fold(0.0, (s, t) => s + t.amount);
-    final double balance = totalIncome - totalExpense;
-
     return Scaffold(
       appBar: AppBar(
         title: Text('${widget.categoryName} - ${widget.subcategoryName}'),
         backgroundColor: Colors.teal,
         centerTitle: true,
       ),
-      body: Column(
-        children: [
-          // stats
-          Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              elevation: 4,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Row(
-                  children: [
-                    _Stat(label: 'Balance', value: currencyFormat.format(balance), color: Colors.teal, icon: Icons.account_balance_wallet),
-                    const SizedBox(width: 12),
-                    _Stat(label: 'Income', value: currencyFormat.format(totalIncome), color: Colors.green, icon: Icons.arrow_upward),
-                    const SizedBox(width: 12),
-                    _Stat(label: 'Expense', value: currencyFormat.format(totalExpense), color: Colors.red, icon: Icons.arrow_downward),
-                  ],
-                ),
-              ),
-            ),
-          ),
+      body: Builder(
+        builder: (context) {
+          try {
+            final provider = Provider.of<TransactionProvider>(context, listen: true);
+            // Get all transactions for this category and subcategory
+            final subcategoryTransactions = provider.transactions
+                .where((transaction) => 
+                    transaction.category == widget.categoryName &&
+                    transaction.subcategory == widget.subcategoryName)
+                .toList();
 
-          // search + date filters
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12.0),
-            child: Card(
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              elevation: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(8.0),
+            if (subcategoryTransactions.isEmpty) {
+              return const Center(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _searchCtrl,
-                            decoration: const InputDecoration(
-                              prefixIcon: Icon(Icons.search),
-                              hintText: 'Search notes',
-                              border: InputBorder.none,
-                              isDense: true,
-                            ),
-                            onChanged: (_) => setState(() {}),
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Clear search',
-                          icon: const Icon(Icons.clear),
-                          onPressed: () {
-                            if (_searchCtrl.text.isNotEmpty) {
-                              _searchCtrl.clear();
-                              setState(() {});
-                            }
-                          },
-                        ),
-                      ],
+                    Icon(
+                      Icons.receipt_long,
+                      size: 64,
+                      color: Colors.grey,
                     ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.calendar_today, size: 18),
-                            label: Text(
-                              _startDate == null ? 'Start date' : DateFormat('dd/MM/yyyy').format(_startDate!),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: _startDate ?? DateTime.now(),
-                                firstDate: DateTime(2000),
-                                lastDate: DateTime(2101),
-                              );
-                              if (picked != null) setState(() => _startDate = picked);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            icon: const Icon(Icons.calendar_month, size: 18),
-                            label: Text(
-                              _endDate == null ? 'End date' : DateFormat('dd/MM/yyyy').format(_endDate!),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onPressed: () async {
-                              final picked = await showDatePicker(
-                                context: context,
-                                initialDate: _endDate ?? DateTime.now(),
-                                firstDate: DateTime(2000),
-                                lastDate: DateTime(2101),
-                              );
-                              if (picked != null) setState(() => _endDate = picked);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton(
-                          tooltip: 'Clear filters',
-                          icon: const Icon(Icons.filter_alt_off),
-                          onPressed: () {
-                            setState(() {
-                              _startDate = null;
-                              _endDate = null;
-                              _searchCtrl.clear();
-                            });
-                          },
-                        ),
-                      ],
+                    SizedBox(height: 16),
+                    Text(
+                      'No transactions found',
+                      style: TextStyle(
+                        fontSize: 18,
+                        color: Colors.grey,
+                      ),
+                    ),
+                    SizedBox(height: 8),
+                    Text(
+                      'Add some transactions to see them here',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey,
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-          ),
+              );
+            }
 
-          Expanded(
-            child: filtered.isEmpty
-                ? Center(
+            // Calculate totals
+            final totalIncome = subcategoryTransactions
+                .where((t) => t.isIncome)
+                .fold(0.0, (sum, t) => sum + t.amount);
+            
+            final totalExpense = subcategoryTransactions
+                .where((t) => !t.isIncome)
+                .fold(0.0, (sum, t) => sum + t.amount);
+            
+            final balance = totalIncome - totalExpense;
+
+            return ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // Statistics Card (scrollable, not fixed)
+                Card(
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
                     child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: const [
-                        Icon(Icons.receipt_long, size: 64, color: Colors.grey),
-                        SizedBox(height: 8),
-                        Text('No transactions', style: TextStyle(color: Colors.grey)),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (context, index) {
-                      final t = filtered[index];
-                      final tone = t.isIncome ? Colors.green : Colors.red;
-                      return Card(
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        elevation: 2,
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: tone.withOpacity(0.15),
-                            child: Icon(t.isIncome ? Icons.arrow_upward : Icons.arrow_downward, color: tone),
+                      children: [
+                        // Balance
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.teal.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(8),
                           ),
-                          title: Text(currencyFormat.format(t.amount), style: TextStyle(color: tone, fontWeight: FontWeight.w700)),
-                          subtitle: Wrap(
-                            spacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
+                          child: Column(
                             children: [
-                              Text(dateFormat.format(t.date)),
-                              Chip(
-                                label: Text(t.isDone ? 'Done' : 'Pending'),
-                                backgroundColor: (t.isDone ? Colors.blue : Colors.orange).withOpacity(0.1),
-                                labelStyle: TextStyle(color: t.isDone ? Colors.blue : Colors.orange),
-                                visualDensity: VisualDensity.compact,
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.account_balance_wallet, color: Colors.teal),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Balance',
+                                    style: TextStyle(
+                                      color: Colors.teal,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              if ((t.notes ?? '').isNotEmpty) Text('• ${t.notes!}'),
+                              const SizedBox(height: 8),
+                              Text(
+                                'PKR ${NumberFormat('#,##0.00').format(balance)}',
+                                style: const TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
                             ],
                           ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: t.isDone ? 'Mark as pending' : 'Mark as done',
-                                icon: Icon(t.isDone ? Icons.check_circle : Icons.radio_button_unchecked, color: t.isDone ? Colors.blue : Colors.orange),
-                                onPressed: () async {
-                                  final updated = Txn(
-                                    id: t.id,
-                                    date: t.date,
-                                    amount: t.amount,
-                                    isIncome: t.isIncome,
-                                    category: t.category,
-                                    subcategory: t.subcategory,
-                                    notes: t.notes,
-                                    isDone: !t.isDone,
-                                  );
-                                  await context.read<TransactionProvider>().updateTransaction(updated);
-                                },
-                              ),
-                              IconButton(
-                                tooltip: 'Edit',
-                                icon: const Icon(Icons.edit, color: Colors.teal),
-                                onPressed: () async {
-                                  await Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) => AddTransactionPage(existing: t),
-                                    ),
-                                  );
-                                  if (context.mounted) {
-                                    await context.read<TransactionProvider>().loadAll();
-                                  }
-                                },
-                              ),
-                              IconButton(
-                                tooltip: 'Delete',
-                                icon: const Icon(Icons.delete, color: Colors.redAccent),
-                                onPressed: () async {
-                                  final confirmed = await showDialog<bool>(
-                                    context: context,
-                                    builder: (ctx) => AlertDialog(
-                                      title: const Text('Delete transaction?'),
-                                      content: const Text('This action cannot be undone.'),
-                                      actions: [
-                                        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                                        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
+                        ),
+                        const SizedBox(height: 12),
+                        // Income and Expense
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.green.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.arrow_upward, color: Colors.green, size: 16),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'Income',
+                                          style: TextStyle(
+                                            color: Colors.green,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 12,
+                                          ),
+                                        ),
                                       ],
                                     ),
-                                  );
-                                  if (confirmed == true && t.id != null) {
-                                    await context.read<TransactionProvider>().deleteTransaction(t.id!);
-                                  }
-                                },
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'PKR ${NumberFormat('#,##0.00').format(totalIncome)}',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Column(
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Icon(Icons.arrow_downward, color: Colors.red, size: 16),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'Expense',
+                                          style: TextStyle(
+                                            color: Colors.red,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'PKR ${NumberFormat('#,##0.00').format(totalExpense)}',
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                
+                const SizedBox(height: 16),
+                
+                // Transactions List
+                ...subcategoryTransactions.map((transaction) {
+                  final isIncome = transaction.isIncome;
+                  final color = isIncome ? Colors.green : Colors.red;
+                  
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: color.withOpacity(0.1),
+                        child: Icon(
+                          isIncome ? Icons.arrow_upward : Icons.arrow_downward,
+                          color: color,
+                        ),
+                      ),
+                      title: Text(
+                        'PKR ${NumberFormat('#,##0.00').format(transaction.amount)}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: color,
+                          fontSize: 16,
+                        ),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            DateFormat('EEE, dd MMM, yyyy').format(transaction.date),
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Chip(
+                                label: Text(
+                                  transaction.isDone ? 'Done' : 'Pending',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                backgroundColor: (transaction.isDone ? Colors.blue : Colors.orange).withOpacity(0.1),
+                                labelStyle: TextStyle(
+                                  color: transaction.isDone ? Colors.blue : Colors.orange,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              if (transaction.notes != null && transaction.notes!.isNotEmpty) ...[
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    transaction.notes!,
+                                    style: const TextStyle(fontSize: 12),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final IconData icon;
-  const _Stat({required this.label, required this.value, required this.color, required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        decoration: BoxDecoration(color: color.withOpacity(0.08), borderRadius: BorderRadius.circular(12)),
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color, size: 18),
-                const SizedBox(width: 6),
-                Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+                        ],
+                      ),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: Icon(
+                              transaction.isDone ? Icons.check_circle : Icons.radio_button_unchecked,
+                              color: transaction.isDone ? Colors.blue : Colors.orange,
+                            ),
+                            onPressed: () async {
+                              final updatedTransaction = Txn(
+                                id: transaction.id,
+                                date: transaction.date,
+                                amount: transaction.amount,
+                                isIncome: transaction.isIncome,
+                                category: transaction.category,
+                                subcategory: transaction.subcategory,
+                                notes: transaction.notes,
+                                isDone: !transaction.isDone,
+                              );
+                              await provider.updateTransaction(updatedTransaction);
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.edit, color: Colors.teal),
+                            onPressed: () async {
+                              await Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => AddTransactionPage(existing: transaction),
+                                ),
+                              );
+                              if (context.mounted) {
+                                await provider.loadAll();
+                              }
+                            },
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.delete, color: Colors.red),
+                            onPressed: () async {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (context) => AlertDialog(
+                                  title: const Text('Delete Transaction'),
+                                  content: const Text('Are you sure you want to delete this transaction?'),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(context, false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    FilledButton(
+                                      onPressed: () => Navigator.pop(context, true),
+                                      child: const Text('Delete'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (confirmed == true && transaction.id != null) {
+                                await provider.deleteTransaction(transaction.id!);
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
               ],
-            ),
-            const SizedBox(height: 6),
-            Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          ],
-        ),
+            );
+          } catch (e) {
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.error,
+                    size: 64,
+                    color: Colors.red,
+                  ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Error loading subcategory details',
+                    style: TextStyle(
+                      fontSize: 18,
+                      color: Colors.red,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Error: $e',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.grey,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            );
+          }
+        },
       ),
     );
   }
 }
-
-

@@ -1,22 +1,85 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
+import 'package:flutter/foundation.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import '../models/transaction_model.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
   static Database? _database;
+  
+  // Web-specific in-memory storage
+  static List<Map<String, dynamic>> _webTransactions = [];
+  static List<Map<String, dynamic>> _webCategories = [];
 
-  DatabaseHelper._init();
+  DatabaseHelper._init() {
+    if (kIsWeb) {
+      _initializeWebData();
+    }
+  }
+
+  void _initializeWebData() {
+    // Initialize with some default categories if empty
+    print('Web: Initializing web data...');
+    if (_webCategories.isEmpty) {
+      print('Web: Adding default categories...');
+      final defaultCategories = [
+        {'id': 1, 'name': 'Other', 'type': 'income', 'subcategories': '[]', 'isDeletable': 0},
+        {'id': 2, 'name': 'Salary', 'type': 'income', 'subcategories': '[]', 'isDeletable': 1},
+        {'id': 3, 'name': 'Investment', 'type': 'income', 'subcategories': '[]', 'isDeletable': 1},
+        {'id': 4, 'name': 'Other', 'type': 'expense', 'subcategories': '[]', 'isDeletable': 0},
+        {'id': 5, 'name': 'Food', 'type': 'expense', 'subcategories': '["Groceries", "Dining"]', 'isDeletable': 1},
+        {'id': 6, 'name': 'Transport', 'type': 'expense', 'subcategories': '["Taxi", "Fuel"]', 'isDeletable': 1},
+      ];
+      _webCategories.addAll(defaultCategories);
+      print('Web: Added ${_webCategories.length} default categories');
+    } else {
+      print('Web: Categories already initialized: ${_webCategories.length}');
+    }
+  }
 
   Future<Database> get database async {
+    if (kIsWeb) {
+      // For web, return a mock database
+      throw UnsupportedError('Web platform uses in-memory storage');
+    }
     if (_database != null) return _database!;
-    _database = await _initDB("transactions.db");
-    return _database!;
+    try {
+      _database = await _initDB("transactions.db");
+      return _database!;
+    } catch (error) {
+      // Handle database initialization errors
+      print('Database initialization error: $error');
+      rethrow;
+    }
   }
 
   Future<Database> _initDB(String filePath) async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, filePath);
+    String path;
+    
+    if (kIsWeb) {
+      // For web, use in-memory database
+      path = ':memory:';
+    } else {
+      // For mobile/desktop, use the standard path
+      final dbPath = await getDatabasesPath();
+      path = join(dbPath, filePath);
+    }
+
+    // Ensure database factory is properly initialized
+    if (!kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+      try {
+        if (databaseFactory == null) {
+          sqfliteFfiInit();
+          databaseFactory = databaseFactoryFfi;
+        }
+      } catch (error) {
+        print('Database factory initialization error: $error');
+        rethrow;
+      }
+    }
 
     return await openDatabase(
       path,
@@ -92,12 +155,10 @@ class DatabaseHelper {
     final defaultCategories = [
       {'name': 'Other', 'type': 'income', 'subcategories': [], 'isDeletable': false},
       {'name': 'Salary', 'type': 'income', 'subcategories': []},
-      {'name': 'Overtime', 'type': 'income', 'subcategories': []},
       {'name': 'Investment', 'type': 'income', 'subcategories': []},
       {'name': 'Other', 'type': 'expense', 'subcategories': [], 'isDeletable': false},
       {'name': 'Food', 'type': 'expense', 'subcategories': ['Groceries', 'Dining']},
       {'name': 'Transport', 'type': 'expense', 'subcategories': ['Taxi', 'Fuel']},
-      {'name': 'Field', 'type': 'expense', 'subcategories': ['A', 'B', 'C']},
     ];
 
     for (final cat in defaultCategories) {
@@ -136,6 +197,31 @@ class DatabaseHelper {
   }
 
   Future<List<Map<String, dynamic>>> getCategories(String type) async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      print('Web: Getting categories for type: $type');
+      print('Web: Available categories: ${_webCategories.length}');
+      return _webCategories
+          .where((c) => c['type'] == type)
+          .map((r) {
+            final subsRaw = r['subcategories'] as String?;
+            List<String> subs = [];
+            if (subsRaw != null && subsRaw.isNotEmpty) {
+              try {
+                final decoded = jsonDecode(subsRaw);
+                if (decoded is List) subs = decoded.cast<String>();
+              } catch (_) {}
+            }
+            return {
+              'id': r['id'],
+              'name': r['name'],
+              'type': r['type'],
+              'subcategories': subs,
+              'isDeletable': (r['isDeletable'] as int?) == 1,
+            };
+          })
+          .toList();
+    }
     final db = await database;
     final rows = await db.query('categories', where: 'type = ?', whereArgs: [type], orderBy: 'name ASC');
     return rows.map((r) {
@@ -158,6 +244,22 @@ class DatabaseHelper {
   }
 
   Future<int> insertCategory(String name, String type, List<String>? subcategories) async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      final existing = _webCategories.where((c) => c['name'] == name && c['type'] == type).toList();
+      if (existing.isNotEmpty) {
+        return existing.first['id'] as int;
+      }
+      final id = _webCategories.length + 1;
+      _webCategories.add({
+        'id': id,
+        'name': name,
+        'type': type,
+        'subcategories': jsonEncode(subcategories ?? []),
+        'isDeletable': 1,
+      });
+      return id;
+    }
     final db = await database;
     // if category exists return its id, otherwise insert
     final existing = await db.query('categories', where: 'name = ? AND type = ?', whereArgs: [name, type], limit: 1);
@@ -172,6 +274,16 @@ class DatabaseHelper {
   }
   
   Future<int> updateCategory(int id, String name, List<String>? subcategories) async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      final index = _webCategories.indexWhere((c) => c['id'] == id);
+      if (index != -1) {
+        _webCategories[index]['name'] = name;
+        _webCategories[index]['subcategories'] = jsonEncode(subcategories ?? []);
+        return 1;
+      }
+      return 0;
+    }
     final db = await database;
     return await db.update(
       'categories',
@@ -185,12 +297,28 @@ class DatabaseHelper {
   }
 
   Future<int> deleteCategory(int id) async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      final index = _webCategories.indexWhere((c) => c['id'] == id);
+      if (index != -1) {
+        _webCategories.removeAt(index);
+        return 1;
+      }
+      return 0;
+    }
     final db = await database;
     return await db.delete('categories', where: 'id = ?', whereArgs: [id]);
   }
 
   // Export/import/CSV/transaction methods...
   Future<Map<String, dynamic>> exportData() async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      return {
+        'transactions': List<Map<String, dynamic>>.from(_webTransactions),
+        'categories': List<Map<String, dynamic>>.from(_webCategories),
+      };
+    }
     final db = await database;
     final txns = await db.query('transactions');
     final cats = await db.query('categories');
@@ -201,6 +329,26 @@ class DatabaseHelper {
   }
 
   Future<bool> importData(Map<String, dynamic> data) async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      try {
+        if (data['categories'] is List) {
+          _webCategories.clear();
+          for (final c in data['categories']) {
+            _webCategories.add(Map<String, dynamic>.from(c));
+          }
+        }
+        if (data['transactions'] is List) {
+          _webTransactions.clear();
+          for (final t in data['transactions']) {
+            _webTransactions.add(Map<String, dynamic>.from(t));
+          }
+        }
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
     final db = await database;
     final batch = db.batch();
     if (data['categories'] is List) {
@@ -221,6 +369,13 @@ class DatabaseHelper {
 
   // placeholder transaction CRUD (implement as needed)
   Future<int> insertTransaction(Map<String, dynamic> row) async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      final id = _webTransactions.length + 1;
+      row['id'] = id;
+      _webTransactions.add(Map<String, dynamic>.from(row));
+      return id;
+    }
     final db = await database;
     return await db.insert('transactions', row);
   }
@@ -228,6 +383,16 @@ class DatabaseHelper {
     return await DatabaseHelper.instance.insertTransaction(row);
   }
   Future<int> updateTransaction(int id, Map<String, dynamic> row) async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      final index = _webTransactions.indexWhere((t) => t['id'] == id);
+      if (index != -1) {
+        _webTransactions[index] = Map<String, dynamic>.from(row);
+        _webTransactions[index]['id'] = id;
+        return 1;
+      }
+      return 0;
+    }
     final db = await database;
     return await db.update('transactions', row, where: 'id = ?', whereArgs: [id]);
   }
@@ -235,6 +400,15 @@ class DatabaseHelper {
     return await DatabaseHelper.instance.updateTransaction(id, row);
   }
   Future<int> deleteTransaction(int id) async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      final index = _webTransactions.indexWhere((t) => t['id'] == id);
+      if (index != -1) {
+        _webTransactions.removeAt(index);
+        return 1;
+      }
+      return 0;
+    }
     final db = await database;
     return await db.delete('transactions', where: 'id = ?', whereArgs: [id]);
   }
@@ -243,12 +417,20 @@ class DatabaseHelper {
   }
 
   Future<List<Map<String, dynamic>>> fetchTransactions() async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      return List<Map<String, dynamic>>.from(_webTransactions);
+    }
     final db = await database;
     return await db.query('transactions', orderBy: "date DESC");
   }
 
   // Add compatibility method expected by TransactionProvider
   static Future<List<Map<String, dynamic>>> getAllTransactions() async {
+    if (kIsWeb) {
+      // Web implementation using in-memory storage
+      return List<Map<String, dynamic>>.from(_webTransactions);
+    }
     final db = await DatabaseHelper.instance.database;
     return await db.query('transactions', orderBy: "date DESC");
   }

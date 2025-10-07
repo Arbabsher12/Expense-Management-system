@@ -1,0 +1,9 @@
+Date,Amount,Type,Category,Subcategory,Notes,Status
+2024-01-15,5000.00,Income,Salary,Monthly,January salary,Done
+2024-01-16,150.00,Expense,Food,Groceries,Weekly groceries,Done
+2024-01-17,25.00,Expense,Transport,Fuel,Car fuel,Done
+2024-01-18,200.00,Expense,Entertainment,Movies,Cinema tickets,Done
+2024-01-19,1000.00,Income,Bonus,Performance,Year-end bonus,Done
+2024-01-20,75.00,Expense,Food,Restaurant,Dinner with friends,Done
+2024-01-21,300.00,Expense,Utilities,Electricity,Monthly bill,Pending
+2024-01-22,50.00,Expense,Transport,Public,Bus fare,Done

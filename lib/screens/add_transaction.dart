@@ -21,20 +21,6 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
   final TextEditingController amountCtrl = TextEditingController();
   final TextEditingController descCtrl = TextEditingController();
   DateTime selectedDate = DateTime.now();
-  // Overtime breakdown controllers (used when Income + Overtime)
-  final TextEditingController overtimeCtrl = TextEditingController();
-  final TextEditingController overOvertimeCtrl = TextEditingController();
-  final TextEditingController addaCtrl = TextEditingController();
-
-  void _recalculateOvertimeSum() {
-    if (!(type == 'Income' && category == 'Overtime')) return;
-    final double o1 = double.tryParse(overtimeCtrl.text.trim()) ?? 0.0;
-    final double o2 = double.tryParse(overOvertimeCtrl.text.trim()) ?? 0.0;
-    final double o3 = double.tryParse(addaCtrl.text.trim()) ?? 0.0;
-    final double sum = o1 + o2 + o3;
-    amountCtrl.text = sum > 0 ? sum.toStringAsFixed(2) : '';
-    setState(() {});
-  }
 
   // Categories loaded from database
   List<String> incomeCategories = [];
@@ -89,9 +75,6 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
   void dispose() {
     amountCtrl.dispose();
     descCtrl.dispose();
-    overtimeCtrl.dispose();
-    overOvertimeCtrl.dispose();
-    addaCtrl.dispose();
     super.dispose();
   }
 
@@ -104,24 +87,7 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
       return;
     }
 
-    // If overtime breakdown provided, sum and auto-fill amount if empty
     double parsedAmount = double.parse(amountText);
-    if (type == 'Income' && category == 'Overtime') {
-      final o1 = double.tryParse(overtimeCtrl.text.trim()) ?? 0.0;
-      final o2 = double.tryParse(overOvertimeCtrl.text.trim()) ?? 0.0;
-      final o3 = double.tryParse(addaCtrl.text.trim()) ?? 0.0;
-      final sum = o1 + o2 + o3;
-      if (sum > 0) {
-        parsedAmount = sum;
-        if (amountCtrl.text.trim().isEmpty || (double.tryParse(amountCtrl.text.trim()) ?? 0.0) != sum) {
-          amountCtrl.text = sum.toStringAsFixed(2);
-        }
-      }
-      // append breakdown to notes
-      final breakdown = 'OT: ${o1.toStringAsFixed(2)}, Over OT: ${o2.toStringAsFixed(2)}, Adda: ${o3.toStringAsFixed(2)}';
-      final existing = descCtrl.text.trim();
-      descCtrl.text = existing.isEmpty ? breakdown : '$existing | $breakdown';
-    }
 
     final String? subcatForSave = subCategories.containsKey(category)
         ? (subCategory.trim().isEmpty ? null : subCategory)
@@ -137,13 +103,27 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
       notes: descCtrl.text.trim().isEmpty ? null : descCtrl.text.trim(),
     );
 
-    if (widget.existing?.id != null) {
-      await context.read<TransactionProvider>().updateTransaction(txn);
-    } else {
-      await context.read<TransactionProvider>().addTransaction(txn);
+    try {
+      if (widget.existing?.id != null) {
+        await context.read<TransactionProvider>().updateTransaction(txn);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaction updated successfully!')),
+        );
+      } else {
+        await context.read<TransactionProvider>().addTransaction(txn);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Transaction added successfully!')),
+        );
+      }
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error saving transaction: $e')),
+        );
+      }
     }
-    if (!mounted) return;
-    Navigator.pop(context);
   }
 
   void _addNewCategory(bool isIncome) {
@@ -769,56 +749,6 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
 
             SizedBox(height: 12),
 
-            // Overtime breakdown (only when Income + Overtime)
-            if (type == 'Income' && category == 'Overtime')
-              Card(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                elevation: 4,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Overtime Breakdown', style: TextStyle(fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: overtimeCtrl,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-                              decoration: const InputDecoration(labelText: '1) Overtime', prefixText: 'PKR '),
-                              onChanged: (_) => _recalculateOvertimeSum(),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: TextFormField(
-                              controller: overOvertimeCtrl,
-                              keyboardType: TextInputType.number,
-                              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-                              decoration: const InputDecoration(labelText: '2) Over Overtime', prefixText: 'PKR '),
-                              onChanged: (_) => _recalculateOvertimeSum(),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        controller: addaCtrl,
-                        keyboardType: TextInputType.number,
-                        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-                        decoration: const InputDecoration(labelText: '3) Adda', prefixText: 'PKR '),
-                        onChanged: (_) => _recalculateOvertimeSum(),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-            SizedBox(height: 12),
-
             // Amount
             Card(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -829,7 +759,6 @@ class _AddTransactionPageState extends State<AddTransactionPage> {
                   controller: amountCtrl,
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?\d{0,2}'))],
-                  readOnly: (type == 'Income' && category == 'Overtime'),
                   decoration: InputDecoration(
                     labelText: "Amount",
                     prefixText: 'PKR ',

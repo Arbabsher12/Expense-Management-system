@@ -20,23 +20,23 @@ class Txn {
   });
 
   Map<String, dynamic> toMap() => {
-    'date': date.toIso8601String(),
+    'date': date.millisecondsSinceEpoch,
     'amount': amount,
-    'type': isIncome ? 'Income' : 'Expense',
+    'isIncome': isIncome ? 1 : 0,
     'category': category,
     'subcategory': subcategory,
     'notes': notes,
-    'status': isDone ? 'done' : 'pending',
+    'isDone': isDone ? 1 : 0,
   };
 
   factory Txn.fromMap(Map<String, dynamic> m) => Txn(
     id: m['id'] as int?,
-    date: DateTime.parse(m['date'] as String),
+    date: DateTime.fromMillisecondsSinceEpoch(m['date'] as int),
     amount: (m['amount'] as num).toDouble(),
-    isIncome: (m['type'] as String?) == 'Income',
+    isIncome: (m['isIncome'] as int?) == 1,
     category: (m['category'] as String?) ?? '',
     subcategory: m['subcategory'] as String?,
     notes: m['notes'] as String?,
-    isDone: ((m['status'] as String?) ?? 'done') == 'done',
+    isDone: (m['isDone'] as int?) == 1,
   );
 }
